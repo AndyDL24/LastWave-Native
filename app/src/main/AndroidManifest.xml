@@ -6,6 +6,8 @@
         tools:overrideLibrary="com.decent.usbaudio" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- In-app updates install the GitHub release APK through PackageInstaller. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -14,6 +16,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Target audio playback and known music players without requiring QUERY_ALL_PACKAGES -->
@@ -77,6 +81,9 @@
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
             android:value="com.lastwave.app.playback.cast.LastWaveCastOptionsProvider" />
+        <meta-data
+            android:name="com.google.android.gms.wearable.WEARABLE_CAPABILITY_RESOURCE"
+            android:resource="@array/android_wear_capabilities" />
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
@@ -170,6 +177,12 @@
                 <data android:mimeType="application/x-ogg" />
                 <data android:mimeType="application/flac" />
                 <data android:mimeType="application/x-flac" />
+                <data android:mimeType="application/x-dsf" />
+                <data android:mimeType="application/x-dff" />
+                <data android:mimeType="audio/x-dsf" />
+                <data android:mimeType="audio/x-dff" />
+                <data android:mimeType="audio/dsf" />
+                <data android:mimeType="audio/dff" />
             </intent-filter>
 
             <!-- Share target for music links & song titles -->
@@ -254,6 +267,12 @@
         </activity-alias>
 
 
+        <!-- Android Auto reads bounded cached artwork through opaque, read-only content URIs. -->
+        <provider
+            android:name=".playback.auto.AndroidAutoArtworkProvider"
+            android:authorities="${applicationId}.auto.artwork"
+            android:exported="true" />
+
         <!-- Native background music player service -->
         <service
             android:name=".playback.MusicPlaybackService"
@@ -271,6 +290,27 @@
                 <action android:name="com.vivo.musicwidgetmix.support.service" />
             </intent-filter>
         </service>
+
+        <!-- Wearable Data Layer Listener for Wear OS communication -->
+        <service
+            android:name=".sync.PhoneWearableListenerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/lastwave" />
+            </intent-filter>
+        </service>
+
+        <!-- Foreground service required on Android 10+ (and enforced on API 34+) for internal playback capture via MediaProjection -->
+        <service
+            android:name=".data.recognition.AudioPlaybackCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+
+        <service
+            android:name=".data.scrobbler.LastFmTransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
@@ -355,6 +395,11 @@
                 <action android:name="com.lastwave.app.ACTION_RECONNECT_DOWNLOAD" />
             </intent-filter>
         </receiver>
+
+        <!-- Install status for in-app updates (explicit PendingIntent only). -->
+        <receiver
+            android:name=".data.update.UpdateInstallReceiver"
+            android:exported="false" />
 
         <!-- Retained for the Playlist module's M3U export (SAF/legacy write) -->
         <provider

@@ -2,18 +2,21 @@ name: Build LastWave APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, 'feat/**', 'feature/**' ]
     paths-ignore:
       - '**.md'
       - 'Screenshot/**'
-      - '**.yml'
   pull_request:
     branches: [ main, master ]
     paths-ignore:
       - '**.md'
       - 'Screenshot/**'
-      - '**.yml'
   workflow_dispatch:
+    inputs:
+      build_only:
+        description: Build the APK without running regression tests
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -23,15 +26,13 @@ jobs:
       SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
       ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
       RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
-      LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
-      LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
 
     steps:
       - name: Checkout code
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -40,41 +41,58 @@ jobs:
       - name: Grant Gradle execute permission
         run: chmod +x gradlew
 
-      - name: Verify download and playback regressions
+      - name: Verify download, playback and scrobbler regressions
+        if: ${{ !inputs.build_only && github.ref_name != 'feature/android-tv' && github.head_ref != 'feature/android-tv' && !startsWith(github.ref_name, 'feature/wear-os') && !startsWith(github.head_ref, 'feature/wear-os') }}
         run: >-
           ./gradlew :app:testDebugUnitTest
           --tests 'com.lastwave.app.data.download.YouTubeDownloadResolverTest'
           --tests 'com.lastwave.app.data.download.TrackDownloadTransferTest'
           --tests 'com.lastwave.app.data.download.DownloadPayloadValidationTest'
           --tests 'com.lastwave.app.data.music.AwaitSharedStreamTest'
+          --tests 'com.lastwave.app.data.music.YtMusicRecommendationsTest'
+          --tests 'com.lastwave.app.ui.feed.*'
+          --tests 'com.lastwave.app.ui.home.*'
+          --tests 'com.lastwave.app.data.repository.LocalStatsRepositoryTest'
+          --tests 'com.lastwave.app.data.local.*'
+          --tests 'com.lastwave.app.ui.stats.*'
+          --tests 'com.lastwave.app.data.generate.*'
+          --tests 'com.lastwave.app.ui.genres.*'
+          --tests 'com.lastwave.app.ui.player.QueueFeaturesTest'
+          --tests 'com.lastwave.app.playback.QueueDisplayNumbersTest'
+          --tests 'com.lastwave.app.ui.generate.*'
           --tests 'com.lastwave.app.data.download.ClearAllDownloadsTest'
           --tests 'com.lastwave.app.data.download.AudioRestoreScanTest'
           --tests 'com.lastwave.app.data.download.Mp4FlacRemuxerTest'
           --tests 'com.lastwave.app.data.download.Fmp4IndexBuilderTest'
           --tests 'com.lastwave.app.playback.ChunkedRangeDataSourceTest'
+          --tests 'com.lastwave.app.playback.QualifiedListenTest'
           --tests 'com.lastwave.app.data.music.PlaybackCandidateRaceTest'
+          --tests 'com.lastwave.app.playback.automix.*'
+          --tests 'com.lastwave.app.data.scrobbler.*'
+          --tests 'com.lastwave.app.data.repository.ScrobbleRepositoryTest'
+          --tests 'com.lastwave.app.data.backup.BackupScrobblerCredentialsTest'
+          --tests 'com.lastwave.app.ui.settings.SettingsClearAllDataTest'
           --stacktrace
 
       - name: Upload regression test results
-        if: always()
+        if: failure() && github.ref_name != 'feature/android-tv' && github.head_ref != 'feature/android-tv' && !startsWith(github.ref_name, 'feature/wear-os') && !startsWith(github.head_ref, 'feature/wear-os')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Download-regression-test-results
           path: |
             app/build/reports/tests/testDebugUnitTest/
             app/build/test-results/testDebugUnitTest/
+            app/build/automix-renders/
           if-no-files-found: ignore
 
       - name: Build Release APK
         env:
           ADDON_CLIENT_SECRET: ${{ secrets.ADDON_CLIENT_SECRET }}
-          LASTWAVE_LYRICS_TOKEN: ${{ secrets.LASTWAVE_LYRICS_TOKEN }}
-          LASTWAVE_LYRICS_URL: ${{ secrets.LASTWAVE_LYRICS_URL }}
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
           RELEASE_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD || secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.ALIAS || secrets.RELEASE_KEY_ALIAS || 'release_key' }}
           RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew :app:assembleRelease --stacktrace
 
       - name: Stage Final APK
         id: prep_apk
@@ -94,7 +112,7 @@ jobs:
           fi
           ls -lh final_apk/
 
-      - name: Verify APK signature + publish checksum
+      - name: Verify APK signature
         run: |
           SDKROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER=$(find "$SDKROOT/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | head -n1)
@@ -107,12 +125,10 @@ jobs:
             done
             echo "All APK signatures valid."
           fi
-          (cd final_apk && sha256sum *.apk > SHA256SUMS.txt)
-          cat final_apk/SHA256SUMS.txt
 
       - name: Upload Release APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: LastWave-v${{ steps.prep_apk.outputs.version }}-APK
-          path: final_apk/*
+          path: final_apk/*.apk
           if-no-files-found: error

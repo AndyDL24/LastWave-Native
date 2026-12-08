@@ -247,8 +247,8 @@ android {
         buildConfigField("boolean", "VIVO_ORIGIN", vivoOrigin.toString())
         minSdk = (project.findProperty("minSdk") as? String)?.toIntOrNull() ?: 29
         targetSdk = 35
-        versionCode = 33
-        versionName = "5.2.1"
+        versionCode = 37
+        versionName = "5.3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         (project.findProperty("targetAbis") as? String)?.let { prop ->
@@ -256,11 +256,6 @@ android {
                 abiFilters.addAll(prop.split(",").map { it.trim() }.filter { it.isNotEmpty() })
             }
         }
-
-        val lastWaveLyricsToken = resolveSecret("LASTWAVE_LYRICS_TOKEN")
-        val lastWaveLyricsUrl = resolveSecret("LASTWAVE_LYRICS_URL")
-        buildConfigField("String", "LASTWAVE_LYRICS_TOKEN", "\"$lastWaveLyricsToken\"")
-        buildConfigField("String", "LASTWAVE_LYRICS_URL", "\"$lastWaveLyricsUrl\"")
 
         externalNativeBuild {
             cmake {
@@ -424,12 +419,30 @@ android {
         ignoreWarnings = true
     }
 
+    // Keep the phone variants and their source graph unchanged unless TV is requested.
+    if (providers.gradleProperty("androidTv").orNull.toBoolean()) {
+        sourceSets {
+            getByName("main") {
+                java.srcDir("src/tv/java")
+                res.srcDir("src/tv/res")
+            }
+            getByName("test").java.srcDir("src/testTv/java")
+            listOf("debug", "release", "rawRelease").forEach { name ->
+                getByName(name).manifest.srcFile("src/tv/AndroidManifest.xml")
+            }
+        }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
 dependencies {
+    implementation(project(":core"))
+    implementation(libs.play.services.wearable)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation("com.google.android.gms:play-services-cast-framework:22.3.1")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
     implementation(libs.androidx.core.ktx)
@@ -498,32 +511,30 @@ dependencies {
 
     // Native in-app audio playback, background service, system media
     // controls, Bluetooth/headset controls and a MediaController-backed UI.
-    implementation("androidx.media3:media3-exoplayer:1.2.1")
-    implementation("androidx.media3:media3-datasource-okhttp:1.2.1")
-    implementation("androidx.media3:media3-exoplayer-hls:1.2.1")
+    implementation("androidx.media3:media3-exoplayer:1.9.0")
+    // CarConnection: is the phone projecting to Android Auto (recent versions no longer set car UI mode).
+    implementation("androidx.car.app:app:1.7.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.9.0")
+    implementation("androidx.media3:media3-exoplayer-hls:1.9.0")
     // Segmented provider-module path: DASH chunk source + CDM decryption.
-    // Pinned to the same 1.2.1 line as exoplayer/hls to avoid binary mismatch.
-    implementation("androidx.media3:media3-exoplayer-dash:1.2.1")
+    // Pinned to the same 1.9.0 line as exoplayer/hls to match 16 KB FFmpeg.
+    implementation("androidx.media3:media3-exoplayer-dash:1.9.0")
     // MediaBrowserServiceCompat/MediaSessionCompat bridge used by Android
     // Auto to browse the LastWave library and control the same player.
     implementation("androidx.media:media:1.7.0")
 
-    // GPLv3 Media3-matched FFmpeg software decoder (distribution must comply).
+    // GPLv3 Media3-matched 16 KB-aligned FFmpeg software decoder (distribution must comply).
     // The renderer factory prefers FFmpeg for every codec it supports so all
     // devices decode through one deterministic, OEM-bug-free path; platform
     // decoders remain as automatic fallbacks.
-    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.2.1+1")
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.9.0+1")
 
-    // NIO also backports NewPipe's URL encoder/decoder overloads below API 33.
+    // Backports java.time / NIO APIs below API 33.
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.4")
 
     // Low-latency native output. Version 1.10 remains API-compatible with the
     // requested Oboe 1.8+ baseline and exposes its CMake target through Prefab.
     implementation("com.google.oboe:oboe:1.10.0")
-
-    // Metadata/search remains local InnerTube/NewPipe functionality; playback
-    // resolves through InnerTubeX first and retains NewPipe as a fallback.
-    implementation(libs.newpipe.extractor)
 
     // InnerTubeX is invoked through the compatibility adapter because its
     // current release is built with a newer Kotlin metadata version than the
@@ -538,7 +549,7 @@ dependencies {
     // Unit Testing dependencies
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.google.truth:truth:1.4.5")
-    testImplementation("org.robolectric:robolectric:4.12.2")
+    testImplementation("org.robolectric:robolectric:4.18")
     testImplementation("io.mockk:mockk:1.13.10")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -555,6 +566,7 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         optIn.add("androidx.compose.foundation.ExperimentalFoundationApi")
+        optIn.add("androidx.compose.material3.ExperimentalMaterial3ExpressiveApi")
     }
 }
 
@@ -571,10 +583,13 @@ configurations.all {
 }
 
 tasks.withType<Test> {
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
     maxHeapSize = "2048m"
-    javaLauncher.set(project.extensions.getByType<org.gradle.jvm.toolchain.JavaToolchainService>().launcherFor {
-        languageVersion.set(org.gradle.jvm.toolchain.JavaLanguageVersion.of(17))
-    })
+    if (System.getenv("CI") != null) {
+        javaLauncher.set(project.extensions.getByType<org.gradle.jvm.toolchain.JavaToolchainService>().launcherFor {
+            languageVersion.set(org.gradle.jvm.toolchain.JavaLanguageVersion.of(17))
+        })
+    }
 }
 
 val nativeVaultFp = MessageDigest.getInstance("SHA-256")

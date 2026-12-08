@@ -85,6 +85,20 @@ internal object TextMatch {
         return kotlin.math.abs(got - expected) > limitSec
     }
 
+    /**
+     * Same title and runtime within a few seconds identifies the recording even when
+     * the artist credit differs (composer vs singers). Needs both runtimes known.
+     */
+    fun isRuntimeConfirmedTitleMatch(candidateTitle: String, wantedTitle: String, expectedMs: Long?, candidateSec: Int?): Boolean {
+        val expected = expectedMs?.takeIf { it > 0 }?.div(1000L) ?: return false
+        val got = candidateSec?.takeIf { it > 0 } ?: return false
+        if (kotlin.math.abs(got - expected) > RUNTIME_CONFIRM_DRIFT_SEC) return false
+        val wanted = normalize(baseTitle(wantedTitle))
+        return wanted.isNotBlank() && wanted == normalize(baseTitle(candidateTitle))
+    }
+
+    const val RUNTIME_CONFIRM_DRIFT_SEC = 5
+
     val MATCH_NOISE_WORDS = setOf(
         "official", "audio", "video", "visualizer", "lyrics", "lyric", "hd", "hq", "4k", "track", "music",
         "ost", "soundtrack", "lyrical", "full"
@@ -135,6 +149,13 @@ internal object TextMatch {
      *  ratios is normal, unlike Latin prefix confusion. */
     private fun hasNonLatinLetter(value: String): Boolean =
         value.any { it.isLetter() && it !in 'a'..'z' && it !in 'A'..'Z' }
+
+    /**
+     * Who made the version: "noiseflow", "triple", "x" in "(Noiseflow & Triple X Remix)".
+     * [baseTitle] drops them, so without this any remix of the song passes for that one.
+     */
+    fun versionNames(title: String): Set<String> =
+        tokens(title) - tokens(title.replace(VERSION_OR_LABEL_CLAUSE, " ")) - VARIANT_WORDS
 
     fun tokens(value: String): Set<String> = normalize(value)
         .split(' ')
@@ -190,7 +211,14 @@ internal object TextMatch {
         if (cleanCandidate == normWanted) return true
 
         val baseWanted = normalize(baseTitle(wantedTitle))
-        val baseCandidate = normalize(baseTitle(cleanCandidate))
+        val baseCandidate = normalize(baseTitle(candidateTitle)).let { base ->
+            val normArtist = normalize(artist)
+            if (normArtist.isNotBlank() && base.startsWith(normArtist)) {
+                base.removePrefix(normArtist).trim().removePrefix("-").trim()
+            } else {
+                base
+            }
+        }
         if (baseWanted.isNotBlank() && baseWanted == baseCandidate) return true
 
         val wantedTokens = tokens(wantedTitle)
@@ -250,6 +278,7 @@ internal object TextMatch {
         // Strong enough that a remix / sped-up / VIP cut only wins when no
         // clean version is available (was 250, smaller than other bonuses).
         score -= unexpectedVariants.size * 600
+        score -= (versionNames(title) - tokens(candidate.title)).size * 250
         if (wantedArtist.isNotBlank()) {
             val artistContains = candidateArtist.contains(wantedArtist) || wantedArtist.contains(candidateArtist)
             val titleContainsArtist = candidateTitle.contains(wantedArtist)

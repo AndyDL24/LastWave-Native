@@ -5,12 +5,15 @@
     <locale android:name="en" />
     <locale android:name="tr" />
     <locale android:name="zh-Hans" />
+    <locale android:name="zh-CN" />
+    <locale android:name="zh" />
     <!-- Wave 1 -->
     <locale android:name="ru" />
     <locale android:name="pt-BR" />
     <locale android:name="es" />
     <locale android:name="id" />
     <locale android:name="hi" />
+    <locale android:name="bn" />
     <!-- Wave 2 -->
     <locale android:name="de" />
     <locale android:name="fr" />

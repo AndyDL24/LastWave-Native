@@ -22,6 +22,10 @@
   <a href="https://trendshift.io/repositories/197973?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-197973" target="_blank" rel="noopener noreferrer">
     <img src="https://trendshift.io/api/badge/trendshift/repositories/197973/weekly?language=Kotlin" alt="Clash-Projects%2FLastWave-Native | Trendshift" width="250" height="55" />
   </a>
+  &nbsp;
+  <a href="https://fmhy.net/mobile#youtube-music" target="_blank" rel="noopener noreferrer">
+    <img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/fmhy/cozy.svg" alt="Clash-Projects%2FLastWave-Native | FMHY" height="55" />
+  </a>
 </p>
 </div>
 
@@ -199,7 +203,8 @@ LastWave is made possible thanks to these open-source projects:
 - **[NewPipe](https://github.com/TeamNewPipe/NewPipeExtractor)** — Stream extraction & media URL resolving
 - **[SponsorBlock](https://sponsor.ajay.app/)** — Video segment detection for music video intro skit synchronization
 - **[LRCLIB](https://lrclib.net/)** — Real-time millisecond-synchronized lyrics database
-- **[Kyant](https://github.com/kyant0)** — Jetpack Compose backdrop refraction & shape shaders
+
+[Here are many more who helped us a lot, thankuuuuuuuuu >3333](docs/credits.md)
 
 ---
 

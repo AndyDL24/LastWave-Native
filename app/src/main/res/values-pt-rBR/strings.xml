@@ -125,6 +125,7 @@
     <string name="settings_home_sections">Seções do início</string>
     <string name="home_sections_visible">%1$d de %2$d seções visíveis</string>
     <string name="home_sections_show_all">Mostrar tudo</string>
+    <string name="home_sections_hide_all">Ocultar tudo</string>
     <string name="home_sections_desc">Seções ocultas somem da aba Início. Seções novas de futuras atualizações ficam visíveis até você ocultá-las.</string>
     <string name="home_section_hero_title">Boas-vindas</string>
     <string name="home_section_hero_sub">Saudação e rádio infinita</string>
@@ -446,7 +447,6 @@
     <string name="menu_add_queue">Adicionar à fila</string>
     <string name="menu_open_lastfm">Abrir em Last.fm</string>
     <string name="menu_refresh_artwork">Atualizar arte da capa</string>
-    <string name="menu_copy_song">Copiar música</string>
     <string name="menu_details_specs">Detalhes e especificações de áudio</string>
     <string name="menu_dont_recommend">Não recomendo novamente</string>
     <string name="menu_remove_from_playlist">Remover da lista de reprodução</string>
@@ -757,9 +757,9 @@
     <string name="set_lfm_remove">Remover</string>
     <string name="set_lfm_key_label">Chave de API</string>
     <string name="set_lfm_key_saved">Sua chave está salva</string>
-    <string name="set_lfm_key_hint">Obrigatório – obtenha um gratuitamente e cole-o aqui</string>
-    <string name="set_lfm_get">Obtenha uma chave gratuita em last.fm/api →</string>
-    <string name="set_lfm_how">Como obter uma chave grátis →</string>
+    <string name="set_lfm_key_hint">Obrigatório – obtenha um e cole-o aqui</string>
+    <string name="set_lfm_get">Obtenha uma chave em last.fm/api →</string>
+    <string name="set_lfm_how">Como obter uma chave →</string>
     <string name="set_lfm_disc_title">Desconectar Last.fm?</string>
     <string name="set_lfm_disc_text">Pausa global. Suas estatísticas mudam para o histórico de audição local – nada é excluído.</string>
     <string name="set_lfm_disc_btn">Desconectar</string>

@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +47,7 @@ import com.lastwave.app.playback.InternalDirectStream
 import com.lastwave.app.playback.InternalRoute
 import com.lastwave.app.playback.SignalPathReport
 import com.lastwave.app.playback.internalFailureDetail
+import com.lastwave.app.playback.signalMode
 import com.lastwave.app.ui.theme.LiquidGlassPreset
 import com.lastwave.app.ui.theme.LocalLiquidGlass
 import com.lastwave.app.ui.theme.LocalLiquidGlassOverlayBackdrop
@@ -63,6 +65,9 @@ fun SignalPathDialog(
     needsUsbPermission: Boolean,
     onRequestUsbAccess: () -> Unit,
     onDismiss: () -> Unit,
+    onDowngrade: (() -> Boolean)? = null,
+    onReleaseUsbAccess: (() -> Unit)? = null,
+    onEngageUsbAccess: (() -> Unit)? = null,
     internalAvailability: InternalDirectAvailability? = null,
     internalEnabled: Boolean = false,
     internalUnderruns: Long? = null,
@@ -252,7 +257,6 @@ fun SignalPathDialog(
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 12.dp),
@@ -436,6 +440,8 @@ fun SignalPathDialog(
                                 session.deviceRateHz,
                                 InternalDirectStream.labelOf(session.deviceEncoding),
                             ) + when {
+                                session.backend == com.lastwave.app.playback.InternalBackend.QUALCOMM_DIRECT ->
+                                    " • " + stringResource(R.string.signal_internal_backend_qualcomm_direct)
                                 session.backend == com.lastwave.app.playback.InternalBackend.DIRECT_TRACK ->
                                     " • " + stringResource(R.string.signal_internal_backend_direct)
                                 session.mmap -> " • MMAP"
@@ -484,11 +490,44 @@ fun SignalPathDialog(
                         Text(stringResource(R.string.signal_grant_usb))
                     }
                 }
+                if (report.usbExclusiveActive && onReleaseUsbAccess != null) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            onReleaseUsbAccess()
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Release USB DAC (Exit Exclusive Mode)")
+                    }
+                } else if (!report.usbExclusiveActive && !needsUsbPermission && onEngageUsbAccess != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            onEngageUsbAccess()
+                            onDismiss()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Use Exclusive USB DAC")
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            if (onDowngrade?.invoke() == true) onDismiss()
+                        },
+                        enabled = onDowngrade != null,
+                    ) {
+                        Text("↓ Downgrade")
+                    }
                 }
             }
         }
@@ -521,13 +560,7 @@ private fun VerdictPill(report: SignalPathReport) {
         report.clockFallbackResampled -> Color(0xFFFFB74D)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val text = when {
-        report.bitPerfect -> stringResource(R.string.signal_bit_perfect)
-        report.directToHal && report.parametricEqActive -> stringResource(R.string.signal_direct_eq)
-        report.directToHal -> stringResource(R.string.signal_direct_hal)
-        report.clockFallbackResampled && !report.internalDirectActive -> stringResource(R.string.signal_resampled_dac)
-        else -> stringResource(R.string.signal_check_path)
-    }
+    val text = stringResource(signalMode(report).labelRes)
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))

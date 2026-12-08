@@ -104,8 +104,10 @@ internal fun reconcileLikedTracks(
     pending: List<PendingYouTubeLike>,
 ): List<GeneratedTrack> {
     val replaced = pending.flatMapTo(mutableSetOf()) { it.track.toGenerated().likedMarkers() }
-    return ((local.filter { it.youtubeVideoIdOrNull() == null } + remote).filterNot { it.isLikedIn(replaced) } +
-        pending.filter { it.liked }.map { it.track.toGenerated() }).distinctSongs()
+    val pendingLiked = pending.filter { it.liked }.map { it.track.toGenerated() }.reversed()
+    val activeRemote = remote.filterNot { it.isLikedIn(replaced) }
+    val localFiles = local.filter { it.youtubeVideoIdOrNull() == null }.filterNot { it.isLikedIn(replaced) }
+    return (pendingLiked + activeRemote + localFiles).distinctSongs()
 }
 
 /**
@@ -120,6 +122,7 @@ class YtLikedSongsSync @Inject constructor(
     private val innerTube: InnerTubeMusicApi,
     private val auth: YtMusicAuthManager,
     private val applicationScope: CoroutineScope,
+    private val preferences: YtMusicPreferences,
 ) {
     internal val mutationMutex = Mutex()
     private val syncMutex = Mutex()
@@ -147,6 +150,7 @@ class YtLikedSongsSync @Inject constructor(
             auth.connection.map { it.likeAccountKey() }.distinctUntilChanged().collect { requestSync() }
         }
         applicationScope.launch { playlists.changes.collect { requestSync() } }
+        applicationScope.launch { preferences.syncEnabled.distinctUntilChanged().collect { requestSync() } }
         applicationScope.launch {
             while (true) {
                 delay(60_000)
@@ -192,7 +196,7 @@ class YtLikedSongsSync @Inject constructor(
                     val blocked = journal.pending.filter { !it.liked && (it.account == account || it.account == GUEST_LIKES) }
                         .flatMapTo(mutableSetOf()) { it.track.toGenerated().likedMarkers() }
                     val local = playlists.getLikedSongs() ?: playlists.ensureLikedSongs()
-                    val merged = (local.tracks + tracks.filterNot { it.isLikedIn(blocked) }).distinctSongs()
+                    val merged = (tracks.filterNot { it.isLikedIn(blocked) } + local.tracks).distinctSongs()
                     if (merged == local.tracks) return@withLock true
                     if (playlists.replaceTracksForSync(local.id, merged, local.tracks) != null) {
                         // Imported remote likes are a snapshot, not new user intents.
@@ -228,6 +232,10 @@ class YtLikedSongsSync @Inject constructor(
                 readJournal().adoptGuest(account).also { writeJournal(it) }
             }
             if (account == null) return@sync
+            // Liked Songs mirrors the account's likes only with "Sync with YouTube" on:
+            // connecting alone imported every YouTube like and liked every local song.
+            // Hearts tapped meanwhile stay in the journal and go once it is turned on.
+            if (!preferences.syncEnabled.first()) return@sync
             val submitted = mutableSetOf<Long>()
             for (change in initial.pending.filter { it.account == account }) {
                 if (auth.connection.value != connection) return@sync

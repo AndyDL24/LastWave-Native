@@ -47,6 +47,7 @@ add_library(
     AudioEngine.cpp
     DirectOutputBridge.cpp
     DirectOutputStream.cpp
+    QualcommDirectBridge.cpp
     DspProcessor.cpp
     ParametricEq.cpp
     ParametricEqBridge.cpp
@@ -54,10 +55,6 @@ add_library(
     SecretsBridge.cpp
     dsd/DsdDecimator.cpp
     dsd/DsdJniBridge.cpp
-    automix/AutoMixJniBridge.cpp
-    automix/LinkwitzRileyCrossover.cpp
-    automix/TransientPreservingStretcher.cpp
-    automix/LufsContourNormalizer.cpp
 )
 
 target_include_directories(

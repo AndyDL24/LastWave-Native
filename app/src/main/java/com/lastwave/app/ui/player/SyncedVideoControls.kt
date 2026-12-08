@@ -6,8 +6,8 @@ import android.os.SystemClock
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.sp
@@ -16,9 +16,9 @@ import kotlinx.coroutines.Job
 import android.content.ContextWrapper
 import android.util.Log
 import android.view.SurfaceView
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.SmartDisplay
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.mutableDoubleStateOf
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -54,17 +54,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Forward10
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
-import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.FullscreenExit
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
@@ -137,6 +136,7 @@ import com.lastwave.app.data.video.extractYoutubeVideoId
 import com.lastwave.app.data.video.shouldPreloadVideo
 import com.lastwave.app.playback.MusicPlayer
 import com.lastwave.app.playback.PlayableTrack
+import com.lastwave.app.playback.PlaybackProgressState
 import com.lastwave.app.ui.common.EdgeToEdgeDialogWindow
 import com.lastwave.app.ui.common.ExpressiveLoadingIndicator
 import com.lastwave.app.ui.common.adaptiveContentWidth
@@ -158,19 +158,21 @@ internal fun VideoCandidatePickerDialog(
     viewModel: SyncedVideoViewModel,
     track: PlayableTrack,
 ) {
+    val textContext = LocalContext.current
+
     val state by viewModel.videoPickerState.collectAsStateWithLifecycle()
     var videoLink by remember(track.title, track.artist) { mutableStateOf("") }
     when (val picker = state) {
         VideoPickerUiState.Hidden -> Unit
         VideoPickerUiState.Loading -> AlertDialog(
             onDismissRequest = viewModel::dismissVideoPicker,
-            title = { Text("Find the right video") },
+            title = { Text(textContext.getString(R.string.player_find_the_right_video)) },
             text = {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(12.dp))
-                        Text("Searching YouTube for ${track.title}…")
+                        Text(textContext.getString(R.string.player_searching_youtube_for_value, (track.title).toString()))
                     }
                     Spacer(Modifier.height(12.dp))
                     VideoLinkInput(
@@ -180,21 +182,21 @@ internal fun VideoCandidatePickerDialog(
                     )
                 }
             },
-            confirmButton = { TextButton(onClick = viewModel::dismissVideoPicker) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = viewModel::dismissVideoPicker) { Text(textContext.getString(R.string.common_cancel)) } },
         )
         is VideoPickerUiState.Error -> AlertDialog(
             onDismissRequest = viewModel::dismissVideoPicker,
-            title = { Text("Video search failed") },
+            title = { Text(textContext.getString(R.string.player_video_search_failed)) },
             text = { Text(picker.message) },
-            confirmButton = { TextButton(onClick = viewModel::dismissVideoPicker) { Text("OK") } },
+            confirmButton = { TextButton(onClick = viewModel::dismissVideoPicker) { Text(textContext.getString(R.string.pl_scrobble_auth_ok)) } },
         )
         is VideoPickerUiState.Results -> AlertDialog(
             onDismissRequest = viewModel::dismissVideoPicker,
-            title = { Text("Choose a video") },
+            title = { Text(textContext.getString(R.string.player_choose_a_video)) },
             text = {
                 Column {
                     Text(
-                        "Pick the correct upload for ${track.title}. Your choice is saved for this song.",
+                        textContext.getString(R.string.video_pick_hint, (track.title).toString()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -207,7 +209,7 @@ internal fun VideoCandidatePickerDialog(
                     Spacer(Modifier.height(4.dp))
                     if (picker.candidates.isEmpty()) {
                         Text(
-                            "No likely matches found. Paste the exact YouTube link above.",
+                            textContext.getString(R.string.video_no_match_hint),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     } else {
@@ -233,7 +235,7 @@ internal fun VideoCandidatePickerDialog(
                                             buildString {
                                                 append(candidate.channel)
                                                 candidate.durationSeconds?.let { append(" • ").append(formatTime(it * 1_000L)) }
-                                                append(" • likely match")
+                                                append(textContext.getString(R.string.player_likely_match))
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -249,8 +251,8 @@ internal fun VideoCandidatePickerDialog(
             },
             confirmButton = {
                 Row {
-                    TextButton(onClick = viewModel::clearVideoOverride) { Text("Use automatic") }
-                    TextButton(onClick = viewModel::dismissVideoPicker) { Text("Close") }
+                    TextButton(onClick = viewModel::clearVideoOverride) { Text(textContext.getString(R.string.pl_use_automatic)) }
+                    TextButton(onClick = viewModel::dismissVideoPicker) { Text(textContext.getString(R.string.common_close)) }
                 }
             },
         )
@@ -263,6 +265,8 @@ internal fun VideoLinkInput(
     onVideoLinkChange: (String) -> Unit,
     onUseLink: () -> Unit,
 ) {
+    val textContext = LocalContext.current
+
     val pastedVideoId = extractYoutubeVideoId(videoLink)
     Column(modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
@@ -270,24 +274,23 @@ internal fun VideoLinkInput(
             onValueChange = onVideoLinkChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text("YouTube video link or ID") },
+            label = { Text(textContext.getString(R.string.player_youtube_video_link_or_id)) },
             placeholder = { Text("https://youtu.be/…") },
             supportingText = {
-                Text(if (pastedVideoId == null) "Paste a YouTube link or 11-character video ID" else "Video ID: $pastedVideoId")
+                Text(if (pastedVideoId == null) textContext.getString(R.string.video_link_hint) else textContext.getString(R.string.player_video_id_value, (pastedVideoId).toString()))
             },
         )
         TextButton(
             onClick = onUseLink,
             enabled = pastedVideoId != null,
             modifier = Modifier.align(Alignment.End),
-        ) { Text("Use this link") }
+        ) { Text(textContext.getString(R.string.player_use_this_link)) }
     }
 }
 
 @Composable
 internal fun VideoTimelineRow(
-    currentPosition: Long,
-    durationMs: Long,
+    progress: () -> PlaybackProgressState,
     isUserScrubbing: Boolean,
     scrubProgress: Float,
     onScrubChange: (Float) -> Unit,
@@ -295,6 +298,9 @@ internal fun VideoTimelineRow(
     onToggleFullscreen: () -> Unit,
     isFullscreen: Boolean,
 ) {
+    // Read here, not by the caller: the whole video dialog recomposed on every progress tick.
+    val durationMs = progress().durationMs
+    val currentPosition = if (isUserScrubbing) (scrubProgress * durationMs).toLong() else progress().positionMs
     val durationSafe = durationMs.coerceAtLeast(1L)
     val sliderValue = if (isUserScrubbing) scrubProgress else (currentPosition.toFloat() / durationSafe).coerceIn(0f, 1f)
 
@@ -333,7 +339,7 @@ internal fun VideoTimelineRow(
             modifier = Modifier.size(34.dp),
         ) {
             Icon(
-                imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
                 contentDescription = if (isFullscreen) stringResource(R.string.video_exit_fullscreen) else stringResource(R.string.video_enter_fullscreen),
                 tint = if (isFullscreen) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -348,6 +354,8 @@ internal fun VideoQualityDialog(
     onSelectQuality: (Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val textContext = LocalContext.current
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
@@ -367,7 +375,7 @@ internal fun VideoQualityDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.HighQuality,
+                        imageVector = Icons.Rounded.HighQuality,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp),
@@ -386,7 +394,7 @@ internal fun VideoQualityDialog(
                 val isAutoSelected = selectedHeight == null || selectedHeight <= 0
                 QualityOptionRow(
                     label = stringResource(R.string.video_quality_auto_recommended),
-                    subtitle = "${bundle.defaultStream.displayQuality} • Best for smooth sync",
+                    subtitle = textContext.getString(R.string.player_value_best_for_smooth_sync, (bundle.defaultStream.displayQuality).toString()),
                     isSelected = isAutoSelected,
                     onClick = {
                         onSelectQuality(null)
@@ -407,11 +415,11 @@ internal fun VideoQualityDialog(
                         val stream = bundle.availableStreams.firstOrNull { it.height == h }
                         val label = stream?.displayQuality ?: "${h}p"
                         val subtitle = when {
-                            h >= 2160 -> "Ultra HD 4K"
-                            h >= 1440 -> "Quad HD 2K"
-                            h >= 1080 -> "Full HD"
-                            h >= 720 -> "High Definition"
-                            else -> "Standard Definition"
+                            h >= 2160 -> textContext.getString(R.string.player_ultra_hd_4k)
+                            h >= 1440 -> textContext.getString(R.string.player_quad_hd_2k)
+                            h >= 1080 -> textContext.getString(R.string.player_full_hd)
+                            h >= 720 -> textContext.getString(R.string.player_high_definition)
+                            else -> textContext.getString(R.string.player_standard_definition)
                         }
                         QualityOptionRow(
                             label = label,
@@ -465,7 +473,7 @@ internal fun QualityOptionRow(
             }
             if (isSelected) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),

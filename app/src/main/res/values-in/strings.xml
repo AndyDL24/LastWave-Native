@@ -125,6 +125,7 @@
     <string name="settings_home_sections">Bagian beranda</string>
     <string name="home_sections_visible">%1$d dari %2$d bagian terlihat</string>
     <string name="home_sections_show_all">Tampilkan semua</string>
+    <string name="home_sections_hide_all">Sembunyikan semua</string>
     <string name="home_sections_desc">Bagian tersembunyi hilang dari tab Beranda. Bagian baru dari pembaruan mendatang tetap terlihat sampai Anda sembunyikan.</string>
     <string name="home_section_hero_title">Sambutan</string>
     <string name="home_section_hero_sub">Sapaan dan radio tanpa akhir</string>
@@ -446,7 +447,6 @@
     <string name="menu_add_queue">Tambahkan ke antrean</string>
     <string name="menu_open_lastfm">Buka di Last.fm</string>
     <string name="menu_refresh_artwork">Segarkan Seni Sampul</string>
-    <string name="menu_copy_song">Salin Lagu</string>
     <string name="menu_details_specs">Detail &amp; Spesifikasi Audio</string>
     <string name="menu_dont_recommend">Jangan rekomendasikan lagi</string>
     <string name="menu_remove_from_playlist">Hapus dari Daftar Putar</string>
@@ -757,9 +757,9 @@
     <string name="set_lfm_remove">Hapus</string>
     <string name="set_lfm_key_label">Kunci API</string>
     <string name="set_lfm_key_saved">Kunci Anda disimpan</string>
-    <string name="set_lfm_key_hint">Wajib — dapatkan satu gratis, lalu tempelkan di sini</string>
-    <string name="set_lfm_get">Dapatkan kunci gratis di last.fm/api →</string>
-    <string name="set_lfm_how">Cara mendapatkan kunci gratis →</string>
+    <string name="set_lfm_key_hint">Wajib — dapatkan satu, lalu tempelkan di sini</string>
+    <string name="set_lfm_get">Dapatkan kunci di last.fm/api →</string>
+    <string name="set_lfm_how">Cara mendapatkan kunci →</string>
     <string name="set_lfm_disc_title">Putuskan sambungan Last.fm?</string>
     <string name="set_lfm_disc_text">Permasalahan global terhenti. Statistik Anda beralih ke riwayat mendengarkan lokal — tidak ada yang dihapus.</string>
     <string name="set_lfm_disc_btn">Putuskan sambungan</string>
