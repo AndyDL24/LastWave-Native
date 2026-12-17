@@ -145,7 +145,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.History
@@ -290,11 +289,10 @@ internal fun YouTubeAccountRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.SmartDisplay,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
+            IconBadge(
+                icon = SettingsServiceGlyphs.YouTube,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -358,11 +356,10 @@ internal fun SpotifyAccountRow(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = QualityGlyphs.Spotify,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
+            IconBadge(
+                icon = QualityGlyphs.Spotify,
+                container = MaterialTheme.colorScheme.primaryContainer,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
@@ -425,6 +422,7 @@ internal fun LastFmIntegrationCard(
     connecting: Boolean,
     awaitingApproval: Boolean,
     hasApiKey: Boolean,
+    keyRejected: Boolean,
     onConnect: () -> Unit,
     onCancel: () -> Unit,
     onDisconnect: () -> Unit,
@@ -559,10 +557,14 @@ internal fun LastFmIntegrationCard(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            if (hasApiKey) stringResource(R.string.set_lfm_key_saved)
-                            else stringResource(R.string.set_lfm_key_hint),
+                            when {
+                                keyRejected -> stringResource(R.string.set_lfm_key_rejected)
+                                hasApiKey -> stringResource(R.string.set_lfm_key_saved)
+                                else -> stringResource(R.string.set_lfm_key_hint)
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (keyRejected) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     TextButton(onClick = { showKeyForm = !showKeyForm }) {
@@ -614,6 +616,16 @@ internal fun LastFmIntegrationCard(
                     }
                 }
             }
+            }
+            // The key section only exists while disconnected, and a key that
+            // worked can be revoked later: without this a signed-in user never
+            // learns why every Last.fm feature went quiet.
+            if (keyRejected && isConnected) {
+                Text(
+                    stringResource(R.string.set_lfm_key_rejected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }

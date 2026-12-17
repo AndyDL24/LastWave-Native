@@ -296,7 +296,6 @@ import com.lastwave.app.ui.common.TrackContextMenuSheet
 import com.lastwave.app.ui.common.TrackMenuCapabilities
 import com.lastwave.app.ui.common.TrackMenuTarget
 import com.lastwave.app.ui.common.GroupGap
-import com.lastwave.app.ui.common.TopCurvedSectionClipShape
 import com.lastwave.app.ui.common.groupPositionFor
 import com.lastwave.app.ui.common.groupShape
 import com.lastwave.app.ui.theme.LocalLiquidGlass
@@ -342,6 +341,9 @@ val LocalMusicPlayer = staticCompositionLocalOf<MusicPlayer> {
 val LocalAddToPlaylist = staticCompositionLocalOf<(PlayableTrack) -> Unit> {
     error("Add-to-playlist is only available inside PlayerHost")
 }
+
+/** The queue's swipe-to-add needs the view model's playlist state; null outside PlayerHost. */
+val LocalPlayerViewModel = staticCompositionLocalOf<PlayerViewModel?> { null }
 
 /**
  * Extra list-end clearance needed while the collapsed player overlays a
@@ -519,6 +521,7 @@ fun PlayerHost(
 
     var isPlayerDragging by remember { mutableStateOf(false) }
     val playerLayerShown by remember { derivedStateOf { playerExpansion.value > 0f } }
+    val playerSettled by remember { derivedStateOf { playerExpansion.value >= 1f } }
     val contentCovered by remember { derivedStateOf { playerExpansion.value >= 1f && !isPlayerDragging } }
     val showMiniPlayer by remember { derivedStateOf { playerExpansion.value < 0.45f } }
     val showBottomNav by remember { derivedStateOf { state.current == null || playerExpansion.value < 0.625f } }
@@ -544,9 +547,9 @@ fun PlayerHost(
         }
     }
     LaunchedEffect(viewModel) {
-        viewModel.snackbarEvent.collect { msg ->
+        viewModel.snackbarEvent.collect {
             snackbarHostState.showSnackbar(
-                message = msg,
+                message = context.getString(com.lastwave.app.R.string.zero_volume_play_blocked),
                 duration = androidx.compose.material3.SnackbarDuration.Short,
             )
         }
@@ -564,6 +567,7 @@ fun PlayerHost(
     CompositionLocalProvider(
         LocalMusicPlayer provides viewModel.player,
         LocalAddToPlaylist provides requestAddToPlaylist,
+        LocalPlayerViewModel provides viewModel,
         LocalMiniPlayerScrollClearance provides if (miniPlayerInUse) 98.dp else 0.dp,
         LocalMiniPlayerSnackbarClearance provides if (miniPlayerVisible) {
             // Keep snackbars clear of the tray: its bottom lift plus its ~80dp card.
@@ -585,13 +589,8 @@ fun PlayerHost(
                     .fillMaxSize()
                     .drawWithContent {
                         // Under the opaque full player the shell is invisible, but drawing it anyway
-                        // re-rendered the whole feed (and its path clip, masked on the CPU) every frame.
-                        if (contentCovered) return@drawWithContent
-                        drawContent()
-                        val p = playerExpansion.value.coerceIn(0f, 1f)
-                        if (p > 0f) {
-                            drawRect(Color.Black.copy(alpha = 0.45f * p))
-                        }
+                        // re-rendered the whole feed every frame.
+                        if (!contentCovered) drawContent()
                     },
             ) {
                 Box(Modifier.fillMaxSize().liquidGlassSource(if (miniGlass) miniBackdrop else null)) {
@@ -600,7 +599,19 @@ fun PlayerHost(
                     }
                 }
             }
-            if (miniPlayerInUse && showMiniPlayer) {
+            // Scrim alpha as a layer property: a per-frame draw read would re-record its parent.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = if (contentCovered) 0f else 0.45f * playerExpansion.value.coerceIn(0f, 1f)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                    .background(Color.Black),
+            )
+            // Kept composed and only left unplaced past the fade-out point: removing it there
+            // rebuilt the whole mini player (glass, artwork) halfway through every close.
+            if (miniPlayerInUse) com.lastwave.app.ui.common.AmbientAnimationsGate(visible = { showMiniPlayer }) {
                 MiniPlayer(
                     state = state,
                     progressState = viewModel.miniProgressState,
@@ -611,6 +622,7 @@ fun PlayerHost(
                     onClose = viewModel.player::stopAndClear,
                     bottomPadding = miniBottomPadding,
                     edgeToEdge = !hasBottomNavigation,
+                    timelineEnabled = settings.miniPlayerTimelineEnabled && !LocalLiquidGlass.current,
                     backdrop = if (miniGlass) miniBackdrop else null,
                     onCardBounds = { rootBounds ->
                         if (playerExpansion.value == 0f) {
@@ -627,7 +639,13 @@ fun PlayerHost(
                             // Follow the morphing card's top edge as it rises.
                             translationY = -(miniCardBounds?.top ?: 0f) * p
                         }
-                        .dockBesidePill(miniBottomPadding, chromeCollapse.progress),
+                        .dockBesidePill(miniBottomPadding, chromeCollapse.progress)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) {
+                                if (showMiniPlayer) placeable.place(0, 0)
+                            }
+                        },
                 )
             }
 
@@ -684,7 +702,7 @@ fun PlayerHost(
                         }
                         .drawBehind {
                             // Solid card surface visible until the full player fades in.
-                            if (playerExpansion.value < 1f) drawRect(morphCardColor)
+                            if (!playerSettled) drawRect(morphCardColor)
                         },
                 ) {
                     Box(
@@ -725,16 +743,16 @@ fun PlayerHost(
                 }
             }
 
-            if (showBottomNav) {
+            com.lastwave.app.ui.common.AmbientAnimationsGate(visible = { showBottomNav }) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        // Kept composed off Home and only left unplaced: rebuilding the bar was
-                        // most of the work in the first frame back.
+                        // Kept composed off Home and under the open player, only left unplaced:
+                        // rebuilding the bar was most of the work in the first frame back.
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             layout(placeable.width, placeable.height) {
-                                if (hasBottomNavigation) placeable.place(0, 0)
+                                if (hasBottomNavigation && showBottomNav) placeable.place(0, 0)
                             }
                         }
                         .graphicsLayer {
@@ -755,7 +773,10 @@ fun PlayerHost(
                 AddToPlaylistDialogHost(
                     viewModel = viewModel,
                     track = track,
-                    onDismiss = { playlistTrack = null },
+                    onDismiss = {
+                        viewModel.cancelQuickPlaylistChange()
+                        playlistTrack = null
+                    },
                     onAdd = { playlistIds, duplicatePlaylistIds ->
                         viewModel.addToPlaylists(playlistIds, duplicatePlaylistIds, track)
                         playlistTrack = null
@@ -821,6 +842,7 @@ internal fun ExpandedPlayer(
         seekbarStyle = settings.seekbarStyle,
         wavySeekbarEnabled = settings.wavySeekbarEnabled,
         nowPlayingBackgroundStyle = settings.nowPlayingBackgroundStyle,
+        nowPlayingMediaGlassEnabled = settings.nowPlayingMediaGlassEnabled,
         nowPlayingDesign = settings.nowPlayingDesign,
         musicVideoFullBleed = settings.musicVideoFullBleed,
         nowPlayingMonetMode = settings.nowPlayingMonetMode,
@@ -858,96 +880,4 @@ internal fun ExpandedPlayer(
         onSelectLyricsProvider = viewModel::selectLyricsProvider,
         onTryAnotherLyricsSource = viewModel::tryAnotherLyricsSource,
     )
-}
-
-@Composable
-internal fun PlayerArtwork(
-    track: PlayableTrack,
-    modifier: Modifier,
-    corner: androidx.compose.ui.unit.Dp,
-    decodeSizePx: Int? = null,
-    canvas: com.lastwave.app.data.canvas.CanvasArtwork? = null,
-    isPlaying: Boolean = false,
-    pausedForTransition: Boolean = false,
-    transformations: List<coil.transform.Transformation> = emptyList(),
-    onAspectRatioChanged: (Float) -> Unit = {},
-) {
-    // The sleeve cover and its canvas are stacked in the same bounds: the
-    // cover is the placeholder while the video loads, then hands the pixels
-    // over as the canvas's own alpha climbs. Without this the static art
-    // stays at full opacity underneath the video and shows through wherever
-    // the canvas is transparent.
-    var sleeveCover by remember(canvas) { mutableFloatStateOf(0f) }
-    Box(modifier.clip(RoundedCornerShape(corner)).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-        ArtworkImage(
-            name = track.title,
-            artist = track.artist,
-            embeddedUrl = track.artworkUrl,
-            fallbackIcon = Icons.Rounded.MusicNote,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    alpha =
-                        if (sleeveCover >= 0.95f) 0f else (1f - sleeveCover).coerceIn(0f, 1f)
-                },
-            decodeSizePx = decodeSizePx,
-            transformations = transformations,
-        )
-        if (canvas != null) {
-            CanvasArtworkPlayer(
-                canvas = canvas,
-                isPlaying = isPlaying,
-                pausedForTransition = pausedForTransition,
-                onAspectRatioChanged = onAspectRatioChanged,
-                onCoverChanged = { sleeveCover = it },
-                contentMode = CanvasContentMode.CROP,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-    }
-}
-
-/** True for files copied by the Local songs importer (app-private storage). */
-internal fun PlayableTrack.isImportedLocalFile(): Boolean =
-    com.lastwave.app.data.generate.LocalAudioFormats.importedPathOrNull(playbackUrl) != null
-
-// -- Player open/close presentation (PixelMusic-style bottom sheet transition) ---
-
-internal val PlayerSheetOpenSpec = spring<Float>(
-    dampingRatio = 0.88f,
-    stiffness = 110f,
-    visibilityThreshold = 0.001f,
-)
-internal val PlayerSheetCloseSpec = spring<Float>(
-    dampingRatio = 0.92f,
-    stiffness = 95f,
-    visibilityThreshold = 0.001f,
-)
-
-/** Top corner radius of the sliding sheet in collapsed/transit state. */
-internal val PLAYER_SHEET_CORNER_RADIUS = 28.dp
-
-/**
- * Outline for the morphing player card: a rounded rect spanning [left]..[right]
- * horizontally and 0..[height] vertically (layer is already translated to the card top).
- */
-internal data class PlayerMorphShape(
-    val left: Float,
-    val right: Float,
-    val height: Float,
-    val radius: Float,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-        density: androidx.compose.ui.unit.Density,
-    ): Outline {
-        val rect = androidx.compose.ui.geometry.Rect(left, 0f, right, height.coerceAtLeast(0f))
-        val r = radius.coerceIn(0f, rect.minDimension / 2f)
-        return if (r <= 0.5f) {
-            Outline.Rectangle(rect)
-        } else {
-            Outline.Rounded(androidx.compose.ui.geometry.RoundRect(rect, CornerRadius(r, r)))
-        }
-    }
 }
